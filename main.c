@@ -755,7 +755,7 @@ bool load_morimori_file(String_Builder *sb, const char *file_path) {
 
 int main(int argc, char **argv) {
   int result = 0;
-  shift(argv, argc);
+  const char *program_name = shift(argv, argc);
 
   nob_minimal_log_level = NOB_WARNING;
 
@@ -766,6 +766,18 @@ int main(int argc, char **argv) {
 
   if (argc > 0) {
     char *arg = shift(argv, argc);
+
+    if (strcmp(arg, "help") == 0) {
+      ansi_term_printfn("Usage: %s [COMMAND]", program_name);
+      ansi_term_printn("No command opens a menu");
+      ansi_term_printn("Commands:");
+      ansi_term_printn("    version       ---      Display version of program and mori file it can read to");
+      ansi_term_printn("    list          ---      List saved mangas with some info");
+      ansi_term_printn("    list-full     ---      List saved mangas with full saved info");
+      ansi_term_printn("    search <term> ---      Search for a manga that holds the provided term in it's name");
+      nob_return_defer(0);
+    }
+
     if (strcmp(arg, "version") == 0) {
       printf("Program: v"MORI_FULL_VERSION"\n");
       printf("mori-mori: 0x%02x\n", MORI_VERSION);
@@ -787,7 +799,7 @@ int main(int argc, char **argv) {
     if (strcmp(arg, "search") == 0) {
       if (argc == 0) {
 	      nob_log(ERROR, "Missing search term(s)");
-	      printf("Usage: mori search <search-terms...>\n");
+	      printf("Usage: %s search <search-terms...>\n", program_name);
 	      nob_return_defer(1);
       }
 
