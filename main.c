@@ -26,15 +26,20 @@ void sb_free(Nob_String_Builder *sb) {
 #define MORI_VERSION 0
 #define MORI_FULL_VERSION "0.1.0"
 
-#define list_remove(l, index)                                \
-do {                                                         \
-  if ((l)->count > 0 && index < (l)->count) {  \
-    for (size_t i = index; i < (l)->count - 1; ++i) {        \
-      (l)->items[i] = (l)->items[i + 1];                     \
-    }                                                        \
-    (l)->count--;                                            \
-  }                                                          \
+#define da_remove_ordered(da, idx)                  \
+do {                                                \
+  size_t at = idx;                                  \
+  if ((da)->count > 0 && at < (da)->count) {        \
+    if (at == (da)->count-1) {                      \
+      (da)->count--;                                \
+    } else {                                        \
+      for (size_t i = at; i < (da)->count-1; ++i) { \
+        (da)->items[i] = (da)->items[i+1];          \
+      }                                             \
+    }                                               \
+  }                                                 \
 } while (0)
+#define list_remove(l, index) da_remove_ordered((l), (index))
 
 #define flush() fflush(stdout)
 
@@ -232,8 +237,8 @@ bool read_morimori_file(String_Builder *sb, const char *morimori_file_path) {
       Mori_Tree tree = {0};
       bool errored = false;
       if (!get_v0_mori_tree_from_bytes(sb, &offset, &tree, &errored)) {
-	if (errored) nob_log(NOB_ERROR, "Failed to read v0 mori tree bytes");
-	return !errored;
+	      if (errored) nob_log(NOB_ERROR, "Failed to read v0 mori tree bytes");
+	      return !errored;
       }
       if (tree.name.length) da_append(&mori, tree);
     }
@@ -358,11 +363,11 @@ void display_tree_full(size_t i, const char *prefix) {
   ansi_term_printfn("%sMori_Tree :: struct {", prefix);
   ansi_term_printfn("%s  .Index   = %zu;", prefix, i);
   ansi_term_printfn("%s  .Name    = \""BufSV_Fmt"\";", prefix, BufSV_Arg(tree->name));
-    if (tree->url.length == 0 || *(tree->url.buffer->items + tree->url.index) == 0) {
-      ansi_term_printfn("%s  .Url     = None;", prefix);
-    } else {
-      ansi_term_printfn("%s  .Url     = \""BufSV_Fmt"\";", prefix, BufSV_Arg(tree->url));
-    }
+  if (tree->url.length == 0 || *(tree->url.buffer->items + tree->url.index) == 0) {
+    ansi_term_printfn("%s  .Url     = None;", prefix);
+  } else {
+    ansi_term_printfn("%s  .Url     = \""BufSV_Fmt"\";", prefix, BufSV_Arg(tree->url));
+  }
   ansi_term_printfn("%s  .Chapter = %zu;", prefix, tree->chapter);
   ansi_term_printfn("%s  .Volume  = %zu;", prefix, tree->volume);
   ansi_term_printfn("%s}", prefix);
@@ -418,8 +423,8 @@ bool handle_action(String_Builder *sb, char action) {
       if (!read_index_from_stdin("Delete_Index =", &i)) break;
 
       if (mori.count <= i) {
-	nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
-	break;
+	      nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
+	      break;
       }
 
       nob_log(INFO, "Chopping tree %zu", i);
@@ -434,28 +439,28 @@ bool handle_action(String_Builder *sb, char action) {
       if (!read_index_from_stdin("Copy_Index =", &i)) break;
 
       if (mori.count <= i) {
-	nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
-	break;
+	      nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
+	      break;
       }
 
       Mori_Tree *tree = mori.items + i;
       size_t save_point = nob_temp_save();
       bool ok, url;
       if (tree->url.length) {
-	url = true;
-	cmd_append(&cmd, "wl-copy", nob_temp_sprintf(BufSV_Fmt, BufSV_Arg(tree->url)));
-	ok = cmd_run(&cmd);
+	      url = true;
+	      cmd_append(&cmd, "wl-copy", nob_temp_sprintf(BufSV_Fmt, BufSV_Arg(tree->url)));
+	      ok = cmd_run(&cmd);
       } else {
-	url = false;
-	cmd_append(&cmd, "wl-copy", nob_temp_sprintf(BufSV_Fmt, BufSV_Arg(tree->name)));
-	ok = cmd_run(&cmd);
+	      url = false;
+	      cmd_append(&cmd, "wl-copy", nob_temp_sprintf(BufSV_Fmt, BufSV_Arg(tree->name)));
+	      ok = cmd_run(&cmd);
       }
       nob_temp_rewind(save_point);
 
       if (ok) {
-	nob_log(INFO, "Copied %s for "BufSV_Fmt, url ? "url" : "name", BufSV_Arg(tree->name));
+	      nob_log(INFO, "Copied %s for "BufSV_Fmt, url ? "url" : "name", BufSV_Arg(tree->name));
       } else {
-	nob_log(ERROR, "Failed to copy %s for "BufSV_Fmt, url ? "url" : "name", BufSV_Arg(tree->name));
+	      nob_log(ERROR, "Failed to copy %s for "BufSV_Fmt, url ? "url" : "name", BufSV_Arg(tree->name));
       }
     } break;
 
@@ -471,8 +476,8 @@ bool handle_action(String_Builder *sb, char action) {
       flush();
       n = read(STDIN_FILENO, buf, cap) - 1;
       if (n <= 0) {
-	nob_log(INFO, "Action cancelled");
-	break;
+	      nob_log(INFO, "Action cancelled");
+	      break;
       }
       trimmed = sv_trim((String_View) { .count = n, .data = buf });
       size_t buffer_index = sb->count;
@@ -483,10 +488,10 @@ bool handle_action(String_Builder *sb, char action) {
       flush();
       n = read(STDIN_FILENO, buf, cap) - 1;
       if (n > 0) {
-	trimmed = sv_trim((String_View) { .count = n, .data = buf });
-	buffer_index = sb->count;
-	sb_append_buf(sb, trimmed.data, trimmed.count);
-	tree.url = (Buffered_String_View) { .buffer = sb, .index = buffer_index, .length = trimmed.count, };
+	      trimmed = sv_trim((String_View) { .count = n, .data = buf });
+	      buffer_index = sb->count;
+	      sb_append_buf(sb, trimmed.data, trimmed.count);
+	      tree.url = (Buffered_String_View) { .buffer = sb, .index = buffer_index, .length = trimmed.count, };
       }
 
       printf("Chapter :: ");
@@ -496,13 +501,13 @@ bool handle_action(String_Builder *sb, char action) {
       tree.chapter = (uint32_t) atoi(buf);
 
       if (tree.chapter > 4) {
-	printf("Volume :: ");
-	flush();
-	n = read(STDIN_FILENO, buf, cap);
-	buf[(size_t)n >= cap ? cap - 1 : (size_t)n] = 0;
-	tree.volume = (uint32_t) atoi(buf);
+	      printf("Volume :: ");
+	      flush();
+	      n = read(STDIN_FILENO, buf, cap);
+	      buf[(size_t)n >= cap ? cap - 1 : (size_t)n] = 0;
+	      tree.volume = (uint32_t) atoi(buf);
       } else {
-	tree.volume = 1;
+	      tree.volume = 1;
       }
 
       da_append(&mori, tree);
@@ -514,8 +519,8 @@ bool handle_action(String_Builder *sb, char action) {
       size_t i = 0;
       if (!read_index_from_stdin("Edit_Index =", &i)) break;
       if (mori.count <= i) {
-	nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
-	break;
+	      nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
+	      break;
       }
 
       Mori_Tree *tree = mori.items + i;
@@ -524,150 +529,150 @@ bool handle_action(String_Builder *sb, char action) {
       char *last_error = NULL;
       bool is_editing = true;
       while (is_editing) {
-	ansi_term_clear_screen();
+	      ansi_term_clear_screen();
 
-	if (last_error) {
-	  ansi_term_printfn("ERROR: %s", last_error);
-	  last_error = NULL;
-	}
-	nob_temp_rewind(save_point);
-	if (read_data.data) {
-	  free((void*)read_data.data);
-	  read_data.data = NULL;
-	  read_data.count = 0;
-	}
-
-	display_tree_full(i, NULL);
-	printf("Edit_Field_Name = ");
-	flush();
-
-	if (!ansi_term_read_line(&read_data)) {
-	  sleep(5);
-	  continue;
-	}
-	trimmed = sv_trim(read_data);
-
-	if (trimmed.count == 0) continue;
-
-	const char *field = ntemp_sv_ascii_to_lower(trimmed);
-	free((void*)read_data.data);
-	read_data.data = NULL; read_data.count = 0;
-
-	if ((strcmp(field, "quit") == 0) || (strcmp(field, "q") == 0)) {
-	  is_editing = false;
-	  continue;
-	}
-
-	if (strcmp(field, "name") == 0) {
-	  printf("tree->name = ");
-	  flush();
-
-	  if (!ansi_term_read_line(&read_data)) {
-	    sleep(5);
-	    continue;
-	  }
-	  trimmed = sv_trim(read_data);
-
-	  if (trimmed.count) {
-	    if (trimmed.count <= tree->name.length) {
-	      for (size_t i = 0; i < trimmed.count; ++i) {
-		tree->name.buffer->items[tree->name.index + i] = trimmed.data[i];
+	      if (last_error) {
+	        ansi_term_printfn("ERROR: %s", last_error);
+	        last_error = NULL;
 	      }
-	      for (size_t i = trimmed.count; i < tree->name.length; ++i) {
-		tree->name.buffer->items[tree->name.index + i] = 0;
+	      nob_temp_rewind(save_point);
+	      if (read_data.data) {
+	        free((void*)read_data.data);
+	        read_data.data = NULL;
+	        read_data.count = 0;
 	      }
-	    } else {
-	      size_t buffer_index = sb->count;
-	      sb_append_buf(sb, trimmed.data, trimmed.count);
-	      tree->name = (Buffered_String_View){ .buffer = sb, .index = buffer_index, .length = trimmed.count };
-	    }
-	  }
 
-	  continue;
-	}
+	      display_tree_full(i, NULL);
+	      printf("Edit_Field_Name = ");
+	      flush();
 
-	if (strcmp(field, "url") == 0) {
-	  printf("tree->url = ");
-	  flush();
-
-	  if (!ansi_term_read_line(&read_data)) {
-	    sleep(5);
-	    continue;
-	  }
-
-	  trimmed = sv_trim(read_data);
-	  if (trimmed.count) {
-	    if (trimmed.count <= tree->url.length) {
-	      for (size_t i = 0; i < trimmed.count; ++i) {
-		tree->url.buffer->items[tree->url.index + i] = trimmed.data[i];
+	      if (!ansi_term_read_line(&read_data)) {
+	        sleep(5);
+	        continue;
 	      }
-	      for (size_t i = trimmed.count; i < tree->url.length; ++i) {
-		tree->url.buffer->items[tree->url.index + i] = 0;
+	      trimmed = sv_trim(read_data);
+
+	      if (trimmed.count == 0) continue;
+
+	      const char *field = ntemp_sv_ascii_to_lower(trimmed);
+	      free((void*)read_data.data);
+	      read_data.data = NULL; read_data.count = 0;
+
+	      if ((strcmp(field, "quit") == 0) || (strcmp(field, "q") == 0)) {
+	        is_editing = false;
+	        continue;
 	      }
-	    } else {
-	      size_t buffer_index = sb->count;
-	      sb_append_buf(sb, trimmed.data, trimmed.count);
-	      tree->url = (Buffered_String_View){ .buffer = sb, .index = buffer_index, .length = trimmed.count };
-	    }
-	  } else if (tree->url.length > 0) {
-	    memset(tree->url.buffer->items + tree->url.index, 0, tree->url.length);
-	  }
 
-	  continue;
-	}
+	      if (strcmp(field, "name") == 0) {
+	        printf("tree->name = ");
+	        flush();
 
-	if (strcmp(field, "chapter") == 0 || strcmp(field, "chapters") == 0) {
-	  printf("tree->chapter = ");
-	  flush();
+	        if (!ansi_term_read_line(&read_data)) {
+	          sleep(5);
+	          continue;
+	        }
+	        trimmed = sv_trim(read_data);
 
-	  if (!ansi_term_read_line(&read_data)) {
-	    sleep(5);
-	    continue;
-	  }
+	        if (trimmed.count) {
+	          if (trimmed.count <= tree->name.length) {
+	            for (size_t i = 0; i < trimmed.count; ++i) {
+		            tree->name.buffer->items[tree->name.index + i] = trimmed.data[i];
+	            }
+	            for (size_t i = trimmed.count; i < tree->name.length; ++i) {
+		            tree->name.buffer->items[tree->name.index + i] = 0;
+	            }
+	          } else {
+	            size_t buffer_index = sb->count;
+	            sb_append_buf(sb, trimmed.data, trimmed.count);
+	            tree->name = (Buffered_String_View){ .buffer = sb, .index = buffer_index, .length = trimmed.count };
+	          }
+	        }
 
-	  trimmed = sv_trim(read_data);
-	  if (trimmed.count) {
-	    errno = 0;
-	    uint32_t chapter = (uint32_t)strtoul(trimmed.data, (char ** restrict)(trimmed.data + trimmed.count), 10);
-	    if (errno != 0) {
-	      printf("%s", strerror(errno));
-	      sleep(5);
-	      continue;
-	    }
+	        continue;
+	      }
 
-	    tree->chapter = chapter;
-	  }
+	      if (strcmp(field, "url") == 0) {
+	        printf("tree->url = ");
+	        flush();
 
-	  continue;
-	}
+	        if (!ansi_term_read_line(&read_data)) {
+	          sleep(5);
+	          continue;
+	        }
 
-	if (strcmp(field, "volume") == 0 || strcmp(field, "volumes") == 0) {
-	  printf("tree->volume = ");
-	  flush();
+	        trimmed = sv_trim(read_data);
+	        if (trimmed.count) {
+	          if (trimmed.count <= tree->url.length) {
+	            for (size_t i = 0; i < trimmed.count; ++i) {
+		            tree->url.buffer->items[tree->url.index + i] = trimmed.data[i];
+	            }
+	            for (size_t i = trimmed.count; i < tree->url.length; ++i) {
+		            tree->url.buffer->items[tree->url.index + i] = 0;
+	            }
+	          } else {
+	            size_t buffer_index = sb->count;
+	            sb_append_buf(sb, trimmed.data, trimmed.count);
+	            tree->url = (Buffered_String_View){ .buffer = sb, .index = buffer_index, .length = trimmed.count };
+	          }
+	        } else if (tree->url.length > 0) {
+	          memset(tree->url.buffer->items + tree->url.index, 0, tree->url.length);
+	        }
 
-	  if (!ansi_term_read_line(&read_data)) {
-	    sleep(5);
-	    continue;
-	  }
+	        continue;
+	      }
 
-	  trimmed = sv_trim(read_data);
-	  if (trimmed.count) {
-	    errno = 0;
-	    char *end_ptr = (char*)(trimmed.data + trimmed.count);
-	    uint32_t volume = (uint32_t)strtoul(trimmed.data, &end_ptr, 10);
-	    if (errno != 0) {
-	      printf("%s", strerror(errno));
-	      sleep(5);
-	      continue;
-	    }
+	      if (strcmp(field, "chapter") == 0 || strcmp(field, "chapters") == 0) {
+	        printf("tree->chapter = ");
+	        flush();
 
-	    tree->volume = volume;
-	  }
+	        if (!ansi_term_read_line(&read_data)) {
+	          sleep(5);
+	          continue;
+	        }
 
-	  continue;
-	}
+	        trimmed = sv_trim(read_data);
+	        if (trimmed.count) {
+	          errno = 0;
+	          uint32_t chapter = (uint32_t)strtoul(trimmed.data, (char ** restrict)(trimmed.data + trimmed.count), 10);
+	          if (errno != 0) {
+	            printf("%s", strerror(errno));
+	            sleep(5);
+	            continue;
+	          }
 
-	last_error = nob_temp_sprintf("Unknown field: %s", field);
+	          tree->chapter = chapter;
+	        }
+
+	        continue;
+	      }
+
+	      if (strcmp(field, "volume") == 0 || strcmp(field, "volumes") == 0) {
+	        printf("tree->volume = ");
+	        flush();
+
+	        if (!ansi_term_read_line(&read_data)) {
+	          sleep(5);
+	          continue;
+	        }
+
+	        trimmed = sv_trim(read_data);
+	        if (trimmed.count) {
+	          errno = 0;
+	          char *end_ptr = (char*)(trimmed.data + trimmed.count);
+	          uint32_t volume = (uint32_t)strtoul(trimmed.data, &end_ptr, 10);
+	          if (errno != 0) {
+	            printf("%s", strerror(errno));
+	            sleep(5);
+	            continue;
+	          }
+
+	          tree->volume = volume;
+	        }
+
+	        continue;
+	      }
+
+	      last_error = nob_temp_sprintf("Unknown field: %s", field);
       }
       nob_temp_rewind(save_point);
       
@@ -684,41 +689,41 @@ bool handle_action(String_Builder *sb, char action) {
       size_t i = 0;
       if (!read_index_from_stdin("Index =", &i)) break;
       if (mori.count <= i) {
-	nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
-	break;
+	      nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
+	      break;
       }
 
       display_tree_full(i, NULL);
     } break;
 
-  case 's': {
-    ansi_term_clear_screen();
+    case 's': {
+      ansi_term_clear_screen();
 
-    String_View sv = {0};
+      String_View sv = {0};
 
-    if (!ansi_term_read_line(&sv)) {
-      break;
-    }
-    size_t save_point = temp_save();
-    const char *search = ntemp_sv_ascii_to_lower(sv_trim(sv));
-    size_t found = 0;
-    ansi_term_printn("╓<Search_Results>");
-    for (size_t i = 0; i < mori.count; ++i) {
-      Mori_Tree *tree = mori.items + i;
-      const char *lowered_name = ntemp_sv_ascii_to_lower(bufsv_to_sv(tree->name));
-      if (zstr_includes_zstr(lowered_name, search)) {
-	ansi_term_printfn("╟──◈ Index %zu", i);
-	display_tree_short(i, "║      ");
-	found++;
+      if (!ansi_term_read_line(&sv)) {
+        break;
       }
-    }
+      size_t save_point = temp_save();
+      const char *search = ntemp_sv_ascii_to_lower(sv_trim(sv));
+      size_t found = 0;
+      ansi_term_printn("╓<Search_Results>");
+      for (size_t i = 0; i < mori.count; ++i) {
+        Mori_Tree *tree = mori.items + i;
+        const char *lowered_name = ntemp_sv_ascii_to_lower(bufsv_to_sv(tree->name));
+        if (zstr_includes_zstr(lowered_name, search)) {
+	        ansi_term_printfn("╟──◈ Index %zu", i);
+	        display_tree_short(i, "║      ");
+	        found++;
+        }
+      }
 
-    // Free memory
-    NOB_FREE(sv.data);
-    temp_rewind(save_point);
+      // Free memory
+      NOB_FREE(sv.data);
+      temp_rewind(save_point);
 
-    ansi_term_printfn("╙ Mori_Tree found[%zu];", found);
-  } break;
+      ansi_term_printfn("╙ Mori_Tree found[%zu];", found);
+    } break;
 
   case ' ':
   case '\t':
@@ -781,31 +786,31 @@ int main(int argc, char **argv) {
 
     if (strcmp(arg, "search") == 0) {
       if (argc == 0) {
-	nob_log(ERROR, "Missing search term(s)");
-	printf("Usage: mori search <search-terms...>\n");
-	nob_return_defer(1);
+	      nob_log(ERROR, "Missing search term(s)");
+	      printf("Usage: mori search <search-terms...>\n");
+	      nob_return_defer(1);
       }
 
       load_morimori_file(&mori.buffer, morimori_file_path);
 
       String_Builder search_sb = {0};
       while (argc > 0) {
-	char *term = shift(argv, argc);
-	if (search_sb.count) da_append(&search_sb, ' ');
-	sb_append_cstr(&search_sb, term);
+	      char *term = shift(argv, argc);
+	      if (search_sb.count) da_append(&search_sb, ' ');
+	      sb_append_cstr(&search_sb, term);
       }
       String_View sv = sb_to_sv(search_sb);
       const char *search = ntemp_sv_ascii_to_lower(sv);
       size_t found = 0;
       ansi_term_printn("╓<Search_Results>");
       for (size_t i = 0; i < mori.count; ++i) {
-	Mori_Tree *tree = mori.items + i;
-	const char *lowered_name = ntemp_sv_ascii_to_lower(bufsv_to_sv(tree->name));
-	if (zstr_includes_zstr(lowered_name, search)) {
-	  ansi_term_printfn("╟──◈ Index %zu", i);
-	  display_tree_short(i, "║      ");
-	  found++;
-	}
+	      Mori_Tree *tree = mori.items + i;
+	      const char *lowered_name = ntemp_sv_ascii_to_lower(bufsv_to_sv(tree->name));
+	      if (zstr_includes_zstr(lowered_name, search)) {
+	        ansi_term_printfn("╟──◈ Index %zu", i);
+	        display_tree_short(i, "║      ");
+	        found++;
+	      }
       }
 
       ansi_term_printfn("╙ Mori_Tree found[%zu];", found);
@@ -831,17 +836,17 @@ int main(int argc, char **argv) {
     while (action == 0 || action == ' ' || action == '\t' || action == '\r' || action == '\n') {
       String_View sv = {0};
       if (!ansi_term_read_line(&sv)) {
-	printf(ANSI_TERM_DISABLE_ALT_BUFFER);
-	flush();
-	nob_return_defer(1);
+	      printf(ANSI_TERM_DISABLE_ALT_BUFFER);
+	      flush();
+	      nob_return_defer(1);
       }
 
       String_View trimmed = sv_trim_left(sv);
       if (trimmed.count == 0) {
-	action = 0;
-	continue;
+	      action = 0;
+	      continue;
       } else {
-	action = trimmed.data[0];
+	      action = trimmed.data[0];
       }
       NOB_FREE(sv.data);
     }
