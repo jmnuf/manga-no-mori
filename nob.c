@@ -10,11 +10,13 @@
 
 #define streq(a, b) (strcmp(a, b) == 0)
 
-typedef enum {
+typedef uint8_t Comp_Unit_Flags;
+enum Comp_Unit_Flags {
   COMP_UNIT_FLAG_DEBUG_INFO   = 1 << 0,
   COMP_UNIT_FLAG_COMPILE_ONLY = 1 << 1,
   COMP_UNIT_FLAG_FSANITIZE    = 1 << 2,
-} Comp_Unit_Flag;
+  COMP_UNIT_FLAG_OPTIMIZE     = 1 << 3,
+};
 
 typedef struct {
   const char *output_path;
@@ -23,7 +25,8 @@ typedef struct {
   uint8_t flags;
 } Comp_Unit;
 
-#define comp_unit_add_input(unit, path) (unit)->input_paths[(unit)->input_paths_count++] = path
+#define comp_unit_add_input(unit, path)\
+(unit)->input_paths[(assert((unit)->input_paths_count < ARRAY_LEN((unit)->input_paths)), (unit)->input_paths_count++)] = path
 
 bool build_demanded = false;
 
@@ -45,10 +48,11 @@ bool build_if_needed(Cmd *cmd, Comp_Unit *unit) {
     // else nob_log(NOB_INFO, "Rebuild needed for: '%s'", unit->output_path);
 
     nob_cc(cmd);
-    cmd_append(cmd, "-Wall", "-Wextra");
+    cmd_append(cmd, "-Wall", "-Wextra", "-pedantic");
     bool compile_only = unit->flags & COMP_UNIT_FLAG_COMPILE_ONLY;
-    if (unit->flags & COMP_UNIT_FLAG_DEBUG_INFO) nob_cmd_append(cmd, "-ggdb");
-    if (unit->flags & COMP_UNIT_FLAG_FSANITIZE) nob_cmd_append(cmd, "-fsanitize=address,undefined");
+    if (unit->flags & COMP_UNIT_FLAG_DEBUG_INFO) cmd_append(cmd, "-ggdb");
+    if (unit->flags & COMP_UNIT_FLAG_FSANITIZE) cmd_append(cmd, "-fsanitize=address,undefined");
+    if (unit->flags & COMP_UNIT_FLAG_OPTIMIZE) cmd_append(cmd, "-O3");
     if (compile_only) cmd_append(cmd, "-c");
     nob_cc_output(cmd, unit->output_path);
     for (size_t i = 0; i < unit->input_paths_count; ++i) {
@@ -74,20 +78,34 @@ int main(int argc, char **argv) {
   const char *install_location = NULL;
   bool run_requested = false;
   bool use_debug = false;
+  bool optimize = false;
 
   while (argc > 0) {
     const char *arg = shift(argv, argc);
-    if (streq(arg, "run")) {
-      run_requested = true;
-      break;
-    }
 
     if (streq(arg, "-B")) {
       build_demanded = true;
       continue;
     }
 
+    if (streq(arg, "-g")) {
+      use_debug = true;
+      continue;
+    }
+
+    if (streq(arg, "-O")) {
+      optimize = true;
+      continue;
+    }
+
+    if (streq(arg, "run")) {
+      run_requested = true;
+      break;
+    }
+
     if (streq(arg, "install")) {
+      optimize = true;
+
       if (argc == 0) {
         nob_log(ERROR, "Missing to pass install location");
         usage(program_name);
@@ -97,14 +115,9 @@ int main(int argc, char **argv) {
       break;
     }
 
-    if (streq(arg, "-h") || streq(arg, "--help") || streq(arg, "help")) {
+    if (streq(arg, "help")) {
       usage(program_name);
       return 0;
-    }
-
-    if (streq(arg, "-g")) {
-      use_debug = true;
-      continue;
     }
     
     nob_log(ERROR, "Unknown argument provided to build system: %s", arg);
@@ -116,22 +129,28 @@ int main(int argc, char **argv) {
   if (!mkdir_if_not_exists(BUILD_FOLDER)) return 1;
   Comp_Unit unit = {0};
 
-  unit.output_path = BUILD_FOLDER"/mori";
+  const char *mori_output = BUILD_FOLDER"/mori";
+  if (optimize)  mori_output = temp_sprintf("%s.optimized", mori_output);
+  if (use_debug) mori_output = temp_sprintf("%s.debug", mori_output);
+  if (!optimize && !use_debug) mori_output = BUILD_FOLDER"/mori";
+
+  unit.output_path = mori_output;
   comp_unit_add_input(&unit, "./main.c");
   comp_unit_add_input(&unit, "./ext_sv.h");
   comp_unit_add_input(&unit, "./ansi_term.h");
   unit.flags = COMP_UNIT_FLAG_FSANITIZE;
   if (use_debug) unit.flags |= COMP_UNIT_FLAG_DEBUG_INFO;
+  if (optimize)  unit.flags |= COMP_UNIT_FLAG_OPTIMIZE;
   if (!build_if_needed(&cmd, &unit)) return 1;
 
   if (run_requested) {
-    cmd_append(&cmd, BUILD_FOLDER"/mori");
+    cmd_append(&cmd, mori_output);
     for (size_t i = 0; i < argc; ++i) cmd_append(&cmd, argv[i]);
     if (!cmd_run(&cmd)) return 1;
   }
 
   if (install_location) {
-    if (!install_mori(&cmd, BUILD_FOLDER"/mori", install_location)) return 1;
+    if (!install_mori(&cmd, mori_output, install_location)) return 1;
   }
 
   return 0;
