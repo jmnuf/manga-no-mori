@@ -24,7 +24,7 @@ void sb_free(Nob_String_Builder *sb) {
 
 #define MORI_FILE_NAME "mori-mori"
 #define MORI_VERSION 0
-#define MORI_FULL_VERSION "0.1.0"
+#define MORI_FULL_VERSION "0.1.1"
 
 #define da_remove_ordered(da, idx)                  \
 do {                                                \
@@ -687,6 +687,7 @@ bool handle_action(String_Builder *sb, char action) {
       ansi_term_clear_screen();
 
       size_t i = 0;
+      ansi_term_printfn("Total Count: %zu", mori.count);
       if (!read_index_from_stdin("Index =", &i)) break;
       if (mori.count <= i) {
 	      nob_log(ERROR, "OutOfBounds: Trying to access index %zu in list of length %zu", i, mori.count);
@@ -781,6 +782,10 @@ int main(int argc, char **argv) {
     if (strcmp(arg, "version") == 0) {
       printf("Program: v"MORI_FULL_VERSION"\n");
       printf("mori-mori: 0x%02x\n", MORI_VERSION);
+      printf("Git-Commit: %s\n", GIT_COMMIT);
+      printf("Git-Branch: %s\n", GIT_BRANCH);
+      printf("Git-Status: %s\n", GIT_STATUS);
+      printf("Build-Time: %s\n", BUILD_TIME);
       nob_return_defer(0);
     }
 

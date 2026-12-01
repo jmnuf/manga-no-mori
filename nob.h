@@ -546,6 +546,8 @@ typedef struct {
     const char *stdout_path;
     // Redirect stderr to file
     const char *stderr_path;
+    // Capture stdout into a string builder (mutually exclusive with stdout_path)
+    Nob_String_Builder *stdout_sb;
 } Nob_Cmd_Opt;
 
 // Run the command with options.
@@ -1324,6 +1326,7 @@ NOBDEF bool nob_cmd_run_opt(Nob_Cmd *cmd, Nob_Cmd_Opt opt)
     Nob_Fd *opt_fdin  = NULL;
     Nob_Fd *opt_fdout = NULL;
     Nob_Fd *opt_fderr = NULL;
+    Nob_Fd stdout_read_fd = NOB_INVALID_FD;
     Nob_Proc proc = NOB_INVALID_PROC;
 
     size_t max_procs = opt.max_procs > 0 ? opt.max_procs : (size_t) nob_nprocs() + 1;
@@ -1346,7 +1349,13 @@ NOBDEF bool nob_cmd_run_opt(Nob_Cmd *cmd, Nob_Cmd_Opt opt)
         if (fdin == NOB_INVALID_FD) nob_return_defer(false);
         opt_fdin = &fdin;
     }
-    if (opt.stdout_path) {
+    if (opt.stdout_sb) {
+        Nob_Pipe pp;
+        if (!nob_pipe_create(&pp)) nob_return_defer(false);
+        stdout_read_fd = pp.read;
+        fdout = pp.write;
+        opt_fdout = &fdout;
+    } else if (opt.stdout_path) {
         fdout = nob_fd_open_for_write(opt.stdout_path);
         if (fdout == NOB_INVALID_FD) nob_return_defer(false);
         opt_fdout = &fdout;
@@ -1363,6 +1372,28 @@ NOBDEF bool nob_cmd_run_opt(Nob_Cmd *cmd, Nob_Cmd_Opt opt)
         nob_da_append(opt.async, proc);
     } else {
         if (!nob_proc_wait(proc)) nob_return_defer(false);
+    }
+
+    if (opt.stdout_sb) {
+        if (opt_fdout) {
+            nob_fd_close(*opt_fdout);
+            opt_fdout = NULL;
+        }
+        for (;;) {
+            char buf[4096];
+#ifdef _WIN32
+            DWORD n;
+            if (!ReadFile(stdout_read_fd, buf, sizeof(buf), &n, NULL)) break;
+            if (n == 0) break;
+            nob_da_append_many(opt.stdout_sb, buf, (size_t)n);
+#else
+            ssize_t n = read(stdout_read_fd, buf, sizeof(buf));
+            if (n <= 0) break;
+            nob_da_append_many(opt.stdout_sb, buf, (size_t)n);
+#endif
+        }
+        nob_fd_close(stdout_read_fd);
+        stdout_read_fd = NOB_INVALID_FD;
     }
 
 defer:
