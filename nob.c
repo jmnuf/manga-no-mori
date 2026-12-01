@@ -28,16 +28,21 @@ typedef struct {
 bool build_demanded = false;
 
 void usage(const char *program) {
-  printf("Usage: %s [run|build]\n", program);
-  printf("    run        ---        Execute program after compiling\n", program);
-  printf("    build      ---        Force building of program\n", program);
+  printf("Usage: %s [..FLAGS] [<command>]\n", program);
+  printf("Flags:\n", program);
+  printf("    -B        ---        Force building of program\n", program);
+  printf("    -g        ---        Build with debug information\n", program);
+  printf("Commands:\n", program);
+  printf("    run        ---       Execute program after compiling\n", program);
+  printf("    install    ---       Force building of program\n", program);
+  printf("    help       ---       Display this help message\n", program);
 }
 
 bool build_if_needed(Cmd *cmd, Comp_Unit *unit) {
   bool result = true;
   if (build_demanded || needs_rebuild(unit->output_path, unit->input_paths, unit->input_paths_count)) {
-    if (build_demanded) nob_log(NOB_INFO, "Rebuild demanded for: '%s'", unit->output_path);
-    else nob_log(NOB_INFO, "Rebuild needed for: '%s'", unit->output_path);
+    // if (build_demanded) nob_log(NOB_INFO, "Rebuild demanded for: '%s'", unit->output_path);
+    // else nob_log(NOB_INFO, "Rebuild needed for: '%s'", unit->output_path);
 
     nob_cc(cmd);
     cmd_append(cmd, "-Wall", "-Wextra");
@@ -50,9 +55,9 @@ bool build_if_needed(Cmd *cmd, Comp_Unit *unit) {
       if (!compile_only && sv_end_with(sv_from_cstr(unit->input_paths[i]), ".h")) continue;
       nob_cc_inputs(cmd, unit->input_paths[i]);
     }
-    nob_return_defer(cmd_run(cmd));
+    if (!cmd_run(cmd)) nob_return_defer(false);
   }
-  nob_log(NOB_INFO, "No rebuild needed for: '%s'", unit->output_path);
+  nob_log(NOB_INFO, "Unit '%s' is up to date", unit->output_path);
 
 defer:
   unit->input_paths_count = 0;
@@ -60,10 +65,13 @@ defer:
   return true;
 }
 
+
+bool install_mori(Cmd *cmd, const char *output_path, const char *install_location);
 int main(int argc, char **argv) {
   NOB_GO_REBUILD_URSELF(argc, argv);
 
   const char *program_name = shift(argv, argc);
+  const char *install_location = NULL;
   bool run_requested = false;
   bool use_debug = false;
 
@@ -71,11 +79,27 @@ int main(int argc, char **argv) {
     const char *arg = shift(argv, argc);
     if (streq(arg, "run")) {
       run_requested = true;
-      continue;
+      break;
     }
-    if (streq(arg, "build")) {
+
+    if (streq(arg, "-B")) {
       build_demanded = true;
       continue;
+    }
+
+    if (streq(arg, "install")) {
+      if (argc == 0) {
+        nob_log(ERROR, "Missing to pass install location");
+        usage(program_name);
+        return 1;
+      }
+      install_location = shift(argv, argc);
+      break;
+    }
+
+    if (streq(arg, "-h") || streq(arg, "--help") || streq(arg, "help")) {
+      usage(program_name);
+      return 0;
     }
 
     if (streq(arg, "-g")) {
@@ -102,8 +126,59 @@ int main(int argc, char **argv) {
 
   if (run_requested) {
     cmd_append(&cmd, BUILD_FOLDER"/mori");
+    for (size_t i = 0; i < argc; ++i) cmd_append(&cmd, argv[i]);
     if (!cmd_run(&cmd)) return 1;
   }
 
+  if (install_location) {
+    if (!install_mori(&cmd, BUILD_FOLDER"/mori", install_location)) return 1;
+  }
+
   return 0;
+}
+
+bool install_mori(Cmd *cmd, const char *output_path, const char *install_location) {
+  const char *full_path = realpath(install_location, NULL);
+  if (!full_path) {
+    nob_log(WARNING, "realpath(3): %s", strerror(errno));
+    full_path = install_location; // No real path? Well fuk it, we ball
+  }
+
+  const char *dir;
+  const char *fname;
+  if (file_exists(full_path)) {
+    File_Type full_path_type = get_file_type(full_path);
+    if (full_path_type == FILE_DIRECTORY) {
+      String_View full_path_sv = sv_from_cstr(full_path);
+      while (sv_ends_with_cstr(full_path_sv, "/")) {
+        sv_chop_right(&full_path_sv, 1);
+      }
+      full_path = temp_sprintf(SV_Fmt"/mori", SV_Arg(full_path_sv));
+    } else if (full_path_type == FILE_SYMLINK) {
+      nob_log(ERROR, "Item `%s` is a symlink so can't install build in it", dir);
+      return false;
+    } else if (full_path_type != FILE_REGULAR) {
+      nob_log(ERROR, "Item `%s` is a mystery file type so can't install build in it", dir);
+      return false;
+    }
+  }
+
+  dir = temp_dir_name(full_path);
+  fname = temp_file_name(full_path);
+  if (!file_exists(dir)) {
+    nob_log(ERROR, "Folder `%s` does not exist so can't install build in it with name `%s`", dir, fname);
+    return false;
+  }
+  if (get_file_type(dir) != FILE_DIRECTORY) {
+    nob_log(ERROR, "Item `%s` is not a directory so can't install build in it with name `%s`", dir, fname);
+    return false;
+  }
+
+  if (!copy_file(output_path, full_path)) {
+    nob_log(ERROR, "Install failed!");
+    return false;
+  }
+
+  nob_log(INFO, "Install done!");
+  return true;
 }
